@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>DiceDash — Trò chơi tung xúc xắc & tiền tệ riêng</title>
+<meta name="description" content="Trò chơi tung xúc xắc với tiền tệ riêng DiceCoin (Ð). Cược Chẵn/Lẻ, Tài/Xỉu hoặc đoán tổng. RNG công bằng bằng crypto.getRandomValues." />
+<style>
+  :root{
+    --bg: radial-gradient(1200px 600px at 10% -10%, #5ee7df55, transparent 50%),
+          radial-gradient(1000px 500px at 110% 10%, #b490ca55, transparent 50%),
+          linear-gradient(180deg,#0f1221,#0b0e19);
+    --card: rgba(255,255,255,0.06);
+    --stroke: rgba(255,255,255,0.15);
+    --text: #e8ecf1;
+    --muted: #a8b2c2;
+    --accent: #7de2d1;
+    --danger: #ff6b6b;
+    --ok: #7cf17d;
+    --shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px rgba(255,255,255,.06);
+    --radius: 14px;
+  }
+  .light{
+    --bg: linear-gradient(180deg,#f5f7ff,#eef2ff);
+    --card: rgba(255,255,255,0.85);
+    --stroke: rgba(20,20,40,0.08);
+    --text: #172036;
+    --muted: #4f5d78;
+    --accent: #1e88e5;
+    --danger: #d32f2f;
+    --ok: #2e7d32;
+    --shadow: 0 8px 24px rgba(24,37,64,.12), inset 0 1px rgba(255,255,255,.7);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    color:var(--text); background:var(--bg) fixed; 
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px 20px; position:sticky; top:0; backdrop-filter:saturate(140%) blur(10px);
+    background:linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.0));
+    border-bottom:1px solid var(--stroke);
+    z-index:20;
+  }
+  .brand{display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.2px}
+  .logo{
+    width:36px; aspect-ratio:1; border-radius:10px; background:
+      radial-gradient(circle at 28% 30%, rgba(255,255,255,.6), transparent 45%),
+      linear-gradient(135deg, #59c3c3, #6e8efb);
+    box-shadow: var(--shadow);
+  }
+  .toolbar{display:flex; align-items:center; gap:10px}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    padding:10px 14px; border:1px solid var(--stroke); border-radius:10px;
+    background:var(--card); color:var(--text); cursor:pointer; user-select:none;
+    box-shadow:var(--shadow); transition:transform .08s ease, background .2s ease, border-color .2s;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn:disabled{opacity:.55; cursor:not-allowed; transform:none}
+  .btn.primary{background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); border-color:transparent}
+  .btn.ok{background:linear-gradient(180deg, rgba(124,241,125,.25), rgba(124,241,125,.05)); border-color:rgba(124,241,125,.35)}
+  .btn.danger{background:linear-gradient(180deg, rgba(255,107,107,.25), rgba(255,107,107,.05)); border-color:rgba(255,107,107,.35)}
+  .pill{padding:6px 10px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid var(--stroke)}
+  .container{max-width:1150px; margin:24px auto; padding:0 16px}
+  .grid{display:grid; grid-template-columns: 1.15fr 1fr; gap:18px}
+  .card{
+    background:var(--card); border:1px solid var(--stroke); border-radius:var(--radius);
+    box-shadow:var(--shadow); padding:16px
+  }
+  h1,h2,h3{margin:0 0 10px 0}
+  .muted{color:var(--muted)}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+  .stack{display:flex; flex-direction:column; gap:10px}
+  .balance{
+    font-weight:800; font-size:20px; letter-spacing:.3px
+  }
+  .kbd{
+    font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    background:rgba(0,0,0,.35); padding:3px 6px; border-radius:6px; border:1px solid var(--stroke)
+  }
+  /* --- Dice --- */
+  .dice-area{display:flex; gap:18px; align-items:center; justify-content:center; padding:14px 0}
+  .die{
+    width:94px; height:94px; border-radius:16px; background:linear-gradient(160deg,#fff,#dfe7ff);
+    position:relative; box-shadow:0 10px 20px rgba(0,0,0,.25), inset 0 2px 0 rgba(255,255,255,.8);
+    display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); padding:12px;
+    transition: transform .6s cubic-bezier(.2,.8,.2,1);
+  }
+  body:not(.light) .die{background:linear-gradient(160deg,#fafcff,#c8d6ff)}
+  .die .pip{
+    width:16px; height:16px; border-radius:50%; background:#0b1024; margin:auto; opacity:0; transform:scale(.5);
+    transition:opacity .2s ease .4s, transform .2s ease .4s;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,.25);
+  }
+  .die.face-1 .c, 
+  .die.face-2 .tl, .die.face-2 .br,
+  .die.face-3 .tl, .die.face-3 .c, .die.face-3 .br,
+  .die.face-4 .tl, .die.face-4 .tr, .die.face-4 .bl, .die.face-4 .br,
+  .die.face-5 .tl, .die.face-5 .tr, .die.face-5 .bl, .die.face-5 .br, .die.face-5 .c,
+  .die.face-6 .tl, .die.face-6 .tr, .die.face-6 .cl, .die.face-6 .cr, .die.face-6 .bl, .die.face-6 .br{
+    opacity:1; transform:scale(1);
+  }
+  .tl{grid-area:1/1}
+  .tc{grid-area:1/2}
+  .tr{grid-area:1/3}
+  .cl{grid-area:2/1}
+  .c {grid-area:2/2}
+  .cr{grid-area:2/3}
+  .bl{grid-area:3/1}
+  .bc{grid-area:3/2}
+  .br{grid-area:3/3}
+  .shake{animation:shake .6s ease}
+  @keyframes shake{
+    0%{transform:rotate(0) translate(0,0)}
+    20%{transform:rotate(8deg) translate(-2px,1px)}
+    40%{transform:rotate(-10deg) translate(3px,-1px)}
+    60%{transform:rotate(6deg) translate(-2px,0)}
+    80%{transform:rotate(-4deg) translate(1px,1px)}
+    100%{transform:rotate(0) translate(0,0)}
+  }
+
+  /* Inputs */
+  .seg{display:flex; border:1px solid var(--stroke); border-radius:10px; overflow:hidden}
+  .seg button{
+    flex:1; padding:10px 12px; border:0; background:transparent; color:var(--text); cursor:pointer;
+  }
+  .seg button[aria-pressed="true"]{background:rgba(125,226,209,.12)}
+  .field{display:flex; align-items:center; gap:8px}
+  .field input[type="number"]{
+    width:140px; padding:10px 10px; border-radius:10px; border:1px solid var(--stroke); background:rgba(255,255,255,.06);
+    color:var(--text)
+  }
+  .chips{display:flex; flex-wrap:wrap; gap:8px}
+  .chip{
+    padding:8px 10px; border:1px dashed var(--stroke); border-radius:999px; cursor:pointer; user-select:none
+  }
+
+  /* Panels */
+  .history{max-height:280px; overflow:auto; border-radius:10px; border:1px solid var(--stroke)}
+  .history table{width:100%; border-collapse:collapse}
+  .history th,.history td{padding:10px 12px; border-bottom:1px solid var(--stroke); text-align:left; font-size:14px}
+  .history tr.win{background:rgba(124,241,125,.09)}
+  .history tr.lose{background:rgba(255,107,107,.09)}
+  .history tr.push{background:rgba(125,226,209,.09)}
+
+  .note{font-size:13px; color:var(--muted)}
+  .hr{height:1px; background:var(--stroke); margin:10px 0}
+
+  /* Modal */
+  dialog{
+    border:1px solid var(--stroke); background:var(--card); color:var(--text); border-radius:16px; box-shadow:var(--shadow);
+    max-width:720px; width:calc(100% - 28px); padding:0; overflow:hidden
+  }
+  dialog::backdrop{background:rgba(0,0,0,.45); backdrop-filter:blur(2px)}
+  .modal-head{display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid var(--stroke)}
+  .modal-body{padding:16px}
+  .store-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px}
+  .store-item{border:1px solid var(--stroke); border-radius:12px; padding:12px; background:rgba(255,255,255,.04)}
+  .store-item .price{font-weight:700}
+
+  @media (max-width: 920px){
+    .grid{grid-template-columns:1fr}
+    .dice-area{gap:12px}
+    .die{width:84px; height:84px}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <div>DiceDash</div>
+        <div class="muted" style="font-size:12px">Tung xúc xắc • Tiền tệ riêng <span class="kbd">Ð</span></div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="balance" id="balanceLabel" aria-live="polite">Số dư: 0 Ð</div>
+      <button class="btn" id="dailyBtn" title="Thưởng mỗi ngày">🎁 Thưởng ngày</button>
+      <button class="btn" id="faucetBtn" title="Nhận thêm một ít Ð miễn phí">💧 Vòi miễn phí</button>
+      <button class="btn" id="storeBtn" title="Cửa hàng">🛒 Cửa hàng</button>
+      <button class="btn" id="helpBtn" title="Luật & Trả thưởng">❓ Trợ giúp</button>
+      <button class="btn" id="themeBtn" title="Đổi giao diện">🌓</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <!-- LEFT: Game -->
+      <section class="card stack" aria-labelledby="gameTitle">
+        <h2 id="gameTitle">Trò chơi</h2>
+
+        <div class="row" aria-label="Chọn kiểu cược">
+          <div class="seg" role="tablist" aria-label="Kiểu cược">
+            <button class="tab" role="tab" data-tab="parity" aria-selected="true">Chẵn/Lẻ</button>
+            <button class="tab" role="tab" data-tab="overunder">Tài/Xỉu</button>
+            <button class="tab" role="tab" data-tab="exact">Đoán Tổng</button>
+            <button class="tab" role="tab" data-tab="doubles">Cặp đôi</button>
+          </div>
+          <span class="pill" id="payoutPreview" aria-live="polite">Trả thưởng: —</span>
+        </div>
+
+        <div id="betPanels" class="stack">
+          <!-- Parity -->
+          <div class="card stack bet-panel" data-panel="parity">
+            <div class="muted">Chọn Chẵn hay Lẻ (tổng 2 viên). Trả thưởng gần 1:1.</div>
+            <div class="seg" role="group" aria-label="Chọn">
+              <button class="choice" data-choice="even" aria-pressed="true">Chẵn</button>
+              <button class="choice" data-choice="odd" aria-pressed="false">Lẻ</button>
+            </div>
+          </div>
+
+          <!-- Over/Under -->
+          <div class="card stack bet-panel" data-panel="overunder" hidden>
+            <div class="muted">Chọn Tài (≥8) hoặc Xỉu (≤6). Ra 7 thì <b>Hòa</b> (hoàn lại cược).</div>
+            <div class="seg" role="group" aria-label="Chọn">
+              <button class="choice" data-choice="over" aria-pressed="true">Tài (≥8)</button>
+              <button class="choice" data-choice="under" aria-pressed="false">Xỉu (≤6)</button>
+            </div>
+          </div>
+
+          <!-- Exact Total -->
+          <div class="card stack bet-panel" data-panel="exact" hidden>
+            <div class="muted">Đoán chính xác tổng điểm (2–12). Trả thưởng tỉ lệ theo xác suất.</div>
+            <div class="chips" id="exactChoices" role="group" aria-label="Chọn tổng"></div>
+            <div class="note">Mẹo: Tổng phổ biến nhất là <b>7</b> (6/36 tổ hợp).</div>
+          </div>
+
+          <!-- Doubles -->
+          <div class="card stack bet-panel" data-panel="doubles" hidden>
+            <div class="muted">Cược “Cặp đôi”: Hai viên giống nhau (xác suất 1/6). Trả thưởng ~6x.</div>
+            <div class="seg" role="group" aria-label="Chọn">
+              <button class="choice" data-choice="yes" aria-pressed="true">Có cặp đôi</button>
+              <button class="choice" data-choice="no" aria-pressed="false" disabled title="Chế độ này chỉ hỗ trợ 'Có cặp đôi' để đơn giản.">Không</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row" aria-label="Đặt cược">
+          <div class="field">
+            <label for="wager" class="muted">Tiền cược</label>
+            <input id="wager" type="number" inputmode="numeric" min="1" step="1" value="50" />
+          </div>
+          <div class="chips">
+            <span class="chip quick" data-add="25">+25</span>
+            <span class="chip quick" data-add="50">+50</span>
+            <span class="chip quick" data-add="100">+100</span>
+            <span class="chip quick" data-add="250">+250</span>
+            <span class="chip quick" data-add="all">Tất cả</span>
+            <span class="chip quick danger" data-add="clear">Đặt lại</span>
+          </div>
+        </div>
+
+        <div class="dice-area" aria-live="polite" aria-atomic="true">
+          <div class="die" id="die1" aria-label="Xúc xắc 1" role="img">
+            <div class="pip tl"></div><div class="pip tc"></div><div class="pip tr"></div>
+            <div class="pip cl"></div><div class="pip c"></div><div class="pip cr"></div>
+            <div class="pip bl"></div><div class="pip bc"></div><div class="pip br"></div>
+          </div>
+          <div class="die" id="die2" aria-label="Xúc xắc 2" role="img">
+            <div class="pip tl"></div><div class="pip tc"></div><div class="pip tr"></div>
+            <div class="pip cl"></div><div class="pip c"></div><div class="pip cr"></div>
+            <div class="pip bl"></div><div class="pip bc"></div><div class="pip br"></div>
+          </div>
+          <button class="btn primary" id="rollBtn" style="height:48px; min-width:120px">🎲 Tung!</button>
+        </div>
+
+        <div class="row">
+          <div class="pill">Kết quả: <span id="lastResult">—</span></div>
+          <div class="pill">Hạt ngẫu nhiên: <span id="randProof" title="Byte ngẫu nhiên tạo ra hai viên (hex)">—</span></div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Info -->
+      <aside class="card stack">
+        <h3>Nhật ký</h3>
+        <div class="history">
+          <table>
+            <thead>
+              <tr><th>Thời gian</th><th>Kiểu</th><th>Cửa</th><th>Xúc xắc</th><th>Đặt</th><th>Kết quả</th></tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+        <div class="hr"></div>
+        <div class="stack">
+          <div><b>Trả thưởng (tham khảo):</b></div>
+          <div id="payoutTable" class="note"></div>
+          <div class="hr"></div>
+          <div class="note">⚠️ Đây là trò chơi giải trí bằng tiền ảo (DiceCoin Ð), <b>không phải tiền thật</b> và không có giao dịch tiền thật.</div>
+          <div class="row">
+            <button class="btn danger" id="resetBtn">🗑️ Đặt lại dữ liệu</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Store Modal -->
+  <dialog id="storeModal" aria-labelledby="storeTitle">
+    <div class="modal-head">
+      <h3 id="storeTitle">Cửa hàng</h3>
+      <button class="btn" data-close>✖</button>
+    </div>
+    <div class="modal-body stack">
+      <div class="store-grid" id="storeGrid"></div>
+      <div class="note">Vật phẩm chỉ ảnh hưởng <u>hệ số thưởng</u> (không thay đổi kết quả xúc xắc).</div>
+    </div>
+  </dialog>
+
+  <!-- Help Modal -->
+  <dialog id="helpModal" aria-labelledby="helpTitle">
+    <div class="modal-head">
+      <h3 id="helpTitle">Luật chơi & Minh bạch</h3>
+      <button class="btn" data-close>✖</button>
+    </div>
+    <div class="modal-body stack">
+      <div>
+        <b>Ngẫu nhiên công bằng:</b> mọi lần tung sử dụng <code>crypto.getRandomValues</code> để tạo số nguyên 1–6 bằng
+        kỹ thuật <i>rejection sampling</i> (tránh sai lệch mod). Chuỗi byte raw (hex) được hiển thị ở phần “Hạt ngẫu nhiên”.
+      </div>
+      <div>
+        <b>Tỉ lệ trả thưởng:</b> 
+        <ul>
+          <li>Chẵn/Lẻ: ~<span id="helpPayParity">—</span>x (gần 1:1)</li>
+          <li>Tài/Xỉu: ~<span id="helpPayOU">—</span>x (ra 7 thì Hòa)</li>
+          <li>Cặp đôi: ~<span id="helpPayDoubles">—</span>x</li>
+          <li>Đoán tổng 2–12: xấp xỉ <code>36 / số tổ hợp</code> với biên lợi nhuận nhỏ.</li>
+        </ul>
+      </div>
+      <div>
+        <b>Tiền tệ:</b> DiceCoin <span class="kbd">Ð</span> lưu cục bộ trên trình duyệt. Có <i>Thưởng ngày</i> và <i>Vòi miễn phí</i> để tiếp tục chơi.
+      </div>
+    </div>
+  </dialog>
+
+<script>
+/* =========================
+   DiceDash — Game Logic
+   ========================= */
+
+// --- Tiện ích định dạng tiền ---
+const fmt = new Intl.NumberFormat('vi-VN');
+const CURRENCY = 'Ð';
+
+// --- Hằng số trò chơi ---
+const START_BAL = 1000;
+const FAIRNESS = 0.99;            // hệ số “công bằng” ~ 1.00 => gần không biên
+const DAILY_REWARD = 200;
+const FAUCET_REWARD = 50;
+const FAUCET_COOLDOWN_MS = 10 * 60 * 1000; // 10 phút
+const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+// --- Lưu trữ ---
+const store = {
+  get(key, def){ try{ return JSON.parse(localStorage.getItem(key)) ?? def }catch{ return def } },
+  set(key, val){ localStorage.setItem(key, JSON.stringify(val)) }
+};
+
+// --- Trạng thái ---
+const state = {
+  balance: 0,
+  inventory: { lucky:false },
+  lastDaily: 0,
+  lastFaucet: 0,
+  theme: store.get('dice.theme','dark')
+};
+
+// --- Khởi tạo ---
+function init(){
+  // Đọc hoặc khởi tạo số dư
+  state.balance = Number(store.get('dice.balance', START_BAL));
+  state.inventory = Object.assign({ lucky:false }, store.get('dice.inventory', {}));
+  state.lastDaily = Number(store.get('dice.lastDaily', 0));
+  state.lastFaucet = Number(store.get('dice.lastFaucet', 0));
+  if(state.theme === 'light') document.body.classList.add('light');
+
+  updateBalance();
+  buildExactChoices();
+  renderPayoutTable();
+  updatePayoutPreview();
+  wireUI();
+  setDiceFaces(1,1); // mặc định
+}
+document.addEventListener('DOMContentLoaded', init);
+
+// --- UI phần tử ---
+const balanceLabel = () => document.getElementById('balanceLabel');
+const wagerInput = () => document.getElementById('wager');
+const historyBody = () => document.getElementById('historyBody');
+const payoutPreview = () => document.getElementById('payoutPreview');
+const lastResultEl = () => document.getElementById('lastResult');
+const randProofEl = () => document.getElementById('randProof');
+const die1El = () => document.getElementById('die1');
+const die2El = () => document.getElementById('die2');
+
+// --- Cập nhật số dư ---
+function updateBalance(){
+  balanceLabel().textContent = `Số dư: ${fmt.format(state.balance)} ${CURRENCY}`;
+  store.set('dice.balance', state.balance);
+}
+
+// --- Xác suất/Trả thưởng ---
+const combosBySum = {2:1,3:2,4:3,5:4,6:5,7:6,8:5,9:4,10:3,11:2,12:1};
+
+function withInventoryBonus(mult){
+  // Bùa may mắn cộng 2% (tối đa +10% tổng cộng)
+  let bonus = state.inventory.lucky ? 0.02 : 0;
+  bonus = Math.min(bonus, 0.10);
+  return +(mult * (1 + bonus)).toFixed(2);
+}
+
+const payout = {
+  parity: () => withInventoryBonus(2 * FAIRNESS),             // gần 1:1
+  overunder: () => withInventoryBonus(2 * FAIRNESS),          // gần 1:1 (7 = push)
+  doubles: () => withInventoryBonus(6 * FAIRNESS),            // ~6x
+  exact: (sum) => withInventoryBonus((36/combosBySum[sum]) * FAIRNESS) // theo xác suất
+};
+
+// --- Panel & lựa chọn cược ---
+let currentTab = 'parity';
+let currentChoice = { parity:'even', overunder:'over', exact:7, doubles:'yes' };
+
+function wireUI(){
+  // Tabs
+  document.querySelectorAll('.tab').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected','false'));
+      btn.setAttribute('aria-selected','true');
+      currentTab = btn.dataset.tab;
+      document.querySelectorAll('.bet-panel').forEach(p=>{
+        p.hidden = p.dataset.panel !== currentTab;
+      });
+      updatePayoutPreview();
+    });
+  });
+  // Choice toggles
+  document.querySelectorAll('.bet-panel .choice').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const parent = btn.closest('.bet-panel');
+      parent.querySelectorAll('.choice').forEach(b=>b.setAttribute('aria-pressed','false'));
+      btn.setAttribute('aria-pressed','true');
+      const panel = parent.dataset.panel;
+      currentChoice[panel] = btn.dataset.choice;
+      updatePayoutPreview();
+    });
+  });
+  // Quick chips
+  document.querySelectorAll('.chip.quick').forEach(ch=>{
+    ch.addEventListener('click', ()=>{
+      const v = ch.dataset.add;
+      if(v==='all') wagerInput().value = Math.max(1, state.balance);
+      else if(v==='clear') wagerInput().value = 1;
+      else wagerInput().value = Math.max(1, (Number(wagerInput().value)||0) + Number(v));
+    });
+  });
+
+  // Buttons
+  document.getElementById('rollBtn').addEventListener('click', onRoll);
+  document.getElementById('resetBtn').addEventListener('click', onReset);
+  document.getElementById('themeBtn').addEventListener('click', toggleTheme);
+
+  // Daily & Faucet
+  document.getElementById('dailyBtn').addEventListener('click', claimDaily);
+  document.getElementById('faucetBtn').addEventListener('click', claimFaucet);
+
+  // Store & Help
+  document.getElementById('storeBtn').addEventListener('click', openStore);
+  document.getElementById('helpBtn').addEventListener('click', openHelp);
+  document.querySelectorAll('dialog [data-close]').forEach(btn=>{
+    btn.addEventListener('click', e=> btn.closest('dialog').close());
+  });
+}
+
+function updatePayoutPreview(){
+  let txt = '—';
+  if(currentTab==='parity') txt = `~ ${payout.parity().toFixed(2)}x`;
+  else if(currentTab==='overunder') txt = `~ ${payout.overunder().toFixed(2)}x (7 = Hòa)`;
+  else if(currentTab==='doubles') txt = `~ ${payout.doubles().toFixed(2)}x`;
+  else if(currentTab==='exact') txt = `~ ${payout.exact(currentChoice.exact).toFixed(2)}x cho tổng ${currentChoice.exact}`;
+  payoutPreview().textContent = `Trả thưởng: ${txt}`;
+  // đồng bộ sang Help modal
+  document.getElementById('helpPayParity').textContent = payout.parity().toFixed(2);
+  document.getElementById('helpPayOU').textContent = payout.overunder().toFixed(2);
+  document.getElementById('helpPayDoubles').textContent = payout.doubles().toFixed(2);
+}
+
+// --- Xây các lựa chọn “Đoán tổng” ---
+function buildExactChoices(){
+  const wrap = document.getElementById('exactChoices');
+  for(let s=2;s<=12;s++){
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.type='button';
+    b.textContent = `${s} • ~${(36/combosBySum[s]*FAIRNESS).toFixed(2)}x`;
+    b.dataset.sum = s;
+    if(s===7) b.style.fontWeight='700';
+    b.addEventListener('click', ()=>{
+      currentChoice.exact = s;
+      updatePayoutPreview();
+      wrap.querySelectorAll('.chip').forEach(x=>x.style.outline='none');
+      b.style.outline = '2px solid var(--accent)';
+    });
+    if(s===currentChoice.exact) b.style.outline = '2px solid var(--accent)';
+    wrap.appendChild(b);
+  }
+}
+
+// --- RNG công bằng (rejection sampling) ---
+function fairRandomInt(min, max){
+  const range = max - min + 1;
+  const limit = Math.floor(0xFFFFFFFF / range) * range - 1; // giá trị tối đa chấp nhận
+  let r;
+  do{
+    r = crypto.getRandomValues(new Uint32Array(1))[0];
+  }while(r > limit);
+  return min + (r % range);
+}
+
+function rollDie(){
+  return fairRandomInt(1,6);
+}
+
+// --- Hiển thị mặt xúc xắc ---
+function setFace(el, n){
+  el.classList.remove('face-1','face-2','face-3','face-4','face-5','face-6');
+  el.classList.add(`face-${n}`);
+}
+function setDiceFaces(a,b){
+  setFace(die1El(), a);
+  setFace(die2El(), b);
+}
+
+// --- Tung! ---
+let rolling = false;
+async function onRoll(){
+  if(rolling) return;
+  const stake = Math.max(1, Math.floor(Number(wagerInput().value)||0));
+  if(stake > state.balance){
+    alert('Không đủ số dư.');
+    return;
+  }
+  if(stake < 1){
+    alert('Cược tối thiểu là 1 Ð');
+    return;
+  }
+
+  rolling = true;
+  document.getElementById('rollBtn').disabled = true;
+
+  // Trừ tiền tạm thời
+  state.balance -= stake;
+  updateBalance();
+
+  // Hiệu ứng lắc
+  die1El().classList.add('shake');
+  die2El().classList.add('shake');
+
+  await new Promise(r=>setTimeout(r, 600));
+
+  // Kết quả ngẫu nhiên
+  const d1 = rollDie();
+  const d2 = rollDie();
+  setDiceFaces(d1,d2);
+  die1El().classList.remove('shake');
+  die2El().classList.remove('shake');
+
+  const sum = d1 + d2;
+  const hexProof = toHexByte(d1) + toHexByte(d2);
+  randProofEl().textContent = hexProof;
+
+  // Tính thắng/thua
+  let mult = 0;
+  let outcome = 'lose', outcomeText = 'Thua';
+  if(currentTab==='parity'){
+    const even = (sum%2===0);
+    const ok = (currentChoice.parity==='even') ? even : !even;
+    if(ok){ mult = payout.parity(); outcome='win'; outcomeText='Thắng' }
+  }else if(currentTab==='overunder'){
+    if(sum===7){ mult = 1; outcome='push'; outcomeText='Hòa' } // hoàn gốc
+    else{
+      const ok = (currentChoice.overunder==='over') ? (sum>=8) : (sum<=6);
+      if(ok){ mult = payout.overunder(); outcome='win'; outcomeText='Thắng' }
+    }
+  }else if(currentTab==='exact'){
+    const target = Number(currentChoice.exact);
+    if(sum===target){ mult = payout.exact(target); outcome='win'; outcomeText='Thắng' }
+  }else if(currentTab==='doubles'){
+    const ok = (d1===d2);
+    if(ok){ mult = payout.doubles(); outcome='win'; outcomeText='Thắng' }
+  }
+
+  let returned = 0;
+  if(outcome==='win'){ returned = Math.floor(stake * mult) }
+  else if(outcome==='push'){ returned = stake }
+
+  if(returned>0){
+    state.balance += returned;
+    updateBalance();
+  }
+  const delta = returned - stake;
+
+  lastResultEl().textContent = `🎲 ${d1} + ${d2} = ${sum} • ${outcomeText} ${delta>=0? '+'+fmt.format(delta): fmt.format(delta)} ${CURRENCY}`;
+  addHistory({
+    time: new Date().toLocaleString(),
+    type: labelTab(currentTab),
+    pick: labelChoice(currentTab, currentChoice[currentTab]),
+    dice: `${d1} & ${d2} (=${sum})`,
+    stake: `${fmt.format(stake)} ${CURRENCY}`,
+    result: `${outcomeText} ${delta>=0? '+'+fmt.format(delta): fmt.format(delta)} ${CURRENCY}`,
+    className: outcome
+  });
+
+  document.getElementById('rollBtn').disabled = false;
+  rolling = false;
+}
+
+// --- Lịch sử ---
+function addHistory(row){
+  const tr = document.createElement('tr');
+  tr.className = row.className;
+  tr.innerHTML = `<td>${row.time}</td><td>${row.type}</td><td>${row.pick}</td><td>${row.dice}</td><td>${row.stake}</td><td>${row.result}</td>`;
+  historyBody().prepend(tr);
+  // cắt bớt
+  while(historyBody().children.length>50) historyBody().lastElementChild.remove();
+}
+
+// --- Nhãn hiển thị lựa chọn ---
+function labelTab(tab){
+  return ({parity:'Chẵn/Lẻ', overunder:'Tài/Xỉu', exact:'Đoán Tổng', doubles:'Cặp đôi'})[tab] || tab;
+}
+function labelChoice(tab, choice){
+  if(tab==='parity') return choice==='even'?'Chẵn':'Lẻ';
+  if(tab==='overunder') return choice==='over'?'Tài (≥8)':'Xỉu (≤6)';
+  if(tab==='exact') return `${choice}`;
+  if(tab==='doubles') return 'Có cặp đôi';
+  return choice;
+}
+
+// --- Bảng trả thưởng tham khảo ---
+function renderPayoutTable(){
+  const wrap = document.getElementById('payoutTable');
+  const parity = payout.parity().toFixed(2);
+  const ou = payout.overunder().toFixed(2);
+  const doubles = payout.doubles().toFixed(2);
+  let html = `<div>• Chẵn/Lẻ: ~${parity}x • Tài/Xỉu: ~${ou}x (7=Hòa) • Cặp đôi: ~${doubles}x</div>`;
+  html += `<div class="hr"></div><div><b>Đoán tổng</b>:</div>`;
+  html += `<div class="chips">`;
+  for(let s=2;s<=12;s++){
+    const m = (36/combosBySum[s]*FAIRNESS);
+    html += `<span class="chip">${s}: ~${m.toFixed(2)}x</span>`;
+  }
+  html += `</div>`;
+  wrap.innerHTML = html;
+}
+
+// --- Daily & Faucet ---
+function canClaim(ts, cooldown){ return (Date.now() - ts) >= cooldown }
+function claimDaily(){
+  if(canClaim(state.lastDaily, DAILY_COOLDOWN_MS)){
+    state.lastDaily = Date.now();
+    store.set('dice.lastDaily', state.lastDaily);
+    state.balance += DAILY_REWARD;
+    updateBalance();
+    alert(`Nhận ${DAILY_REWARD} ${CURRENCY} từ Thưởng ngày!`);
+  }else{
+    const left = DAILY_COOLDOWN_MS - (Date.now()-state.lastDaily);
+    alert('Chưa đến lúc nhận lại. Thời gian còn lại ~ ' + humanizeMs(left));
+  }
+}
+function claimFaucet(){
+  if(canClaim(state.lastFaucet, FAUCET_COOLDOWN_MS)){
+    state.lastFaucet = Date.now();
+    store.set('dice.lastFaucet', state.lastFaucet);
+    state.balance += FAUCET_REWARD;
+    updateBalance();
+    alert(`Nhận ${FAUCET_REWARD} ${CURRENCY} từ Vòi miễn phí!`);
+  }else{
+    const left = FAUCET_COOLDOWN_MS - (Date.now()-state.lastFaucet);
+    alert('Chưa đến lúc nhận lại. Thời gian còn lại ~ ' + humanizeMs(left));
+  }
+}
+function humanizeMs(ms){
+  const m = Math.floor(ms/60000), s = Math.floor((ms%60000)/1000);
+  return `${m} phút ${s} giây`;
+}
+
+// --- Cửa hàng ---
+const storeItems = [
+  {
+    id:'lucky', name:'Bùa May Mắn', desc:'Tăng +2% hệ số trả thưởng.',
+    price: 1500, owned: ()=> !!state.inventory.lucky, action: ()=>{ state.inventory.lucky=true; saveInventory(); updatePayoutPreview(); renderStore(); }
+  }
+];
+function openStore(){
+  renderStore();
+  document.getElementById('storeModal').showModal();
+}
+function renderStore(){
+  const grid = document.getElementById('storeGrid');
+  grid.innerHTML = '';
+  for(const it of storeItems){
+    const owned = it.owned();
+    const card = document.createElement('div');
+    card.className = 'store-item stack';
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (owned?'':'ok');
+    btn.textContent = owned ? 'ĐÃ SỞ HỮU' : `Mua (${fmt.format(it.price)} ${CURRENCY})`;
+    btn.disabled = owned || state.balance < it.price;
+    btn.addEventListener('click', ()=>{
+      if(state.balance < it.price){ alert('Không đủ số dư.'); return; }
+      if(confirm(`Xác nhận mua "${it.name}" với giá ${fmt.format(it.price)} ${CURRENCY}?`)){
+        state.balance -= it.price; updateBalance();
+        it.action();
+        alert('Mua thành công!');
+      }
+    });
+    card.innerHTML = `<div><b>${it.name}</b></div><div class="muted">${it.desc}</div><div class="price">${fmt.format(it.price)} ${CURRENCY}</div>`;
+    card.appendChild(btn);
+    grid.appendChild(card);
+  }
+}
+function saveInventory(){ store.set('dice.inventory', state.inventory) }
+
+// --- Trợ giúp ---
+function openHelp(){ document.getElementById('helpModal').showModal() }
+
+// --- Theme ---
+function toggleTheme(){
+  document.body.classList.toggle('light');
+  state.theme = document.body.classList.contains('light') ? 'light' : 'dark';
+  store.set('dice.theme', state.theme);
+}
+
+// --- Reset ---
+function onReset(){
+  if(confirm('Xóa toàn bộ dữ liệu (số dư, vật phẩm, lịch sử)?')){
+    localStorage.removeItem('dice.balance');
+    localStorage.removeItem('dice.inventory');
+    localStorage.removeItem('dice.lastDaily');
+    localStorage.removeItem('dice.lastFaucet');
+    location.reload();
+  }
+}
+
+// --- Trợ giúp nhỏ ---
+function toHexByte(n){
+  // hiển thị bằng 1 byte hex, 1..6 map trực tiếp (chỉ mang tính minh họa)
+  return ('0' + n.toString(16)).slice(-2);
+}
+
+</script>
+</body>
+</html>
+
